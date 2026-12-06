@@ -8,6 +8,14 @@
 </head>
 <body>
   <div id="toolbar">
+  <button data-tool="pan" class="icon-btn"
+          aria-label="Verschieben" title="Verschieben">
+    <i data-lucide="hand"></i>
+  </button>
+  <button data-tool="select" class="icon-btn" aria-label="Objekt auswählen" title="Objekt auswählen, verschieben und skalieren">
+    <i data-lucide="mouse-pointer-2"></i>
+  </button>
+
   <button data-tool="pen" class="active icon-btn"
           aria-label="Stift" title="Stift">
     <i data-lucide="pencil"></i>
@@ -61,11 +69,12 @@
     </select>
   </label>
 
-  <button data-tool="pan" class="icon-btn"
-          aria-label="Verschieben" title="Verschieben">
-    <i data-lucide="hand"></i>
+  <button data-tool="line" class="icon-btn" aria-label="Gerade Linie" title="Gerade Linie">
+    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 19 19 5"/><circle cx="5" cy="19" r="1.5"/><circle cx="19" cy="5" r="1.5"/></svg>
   </button>
-
+  <button data-tool="arrow" class="icon-btn" aria-label="Pfeil" title="Pfeil">
+    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20 19 5M9 5h10v10"/></svg>
+  </button>
   <button data-tool="coordinateSystem" class="icon-btn"
           aria-label="Koordinatensystem" title="Koordinatensystem">
     <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -94,37 +103,33 @@
     <i data-lucide="moon"></i>
   </button>
 
-  <button id="saveButton" class="icon-btn"
-          aria-label="Zeichnung speichern" title="Zeichnung speichern">
-    <i data-lucide="save"></i>
-  </button>
-
-  <button id="loadButton" class="icon-btn"
-          aria-label="Zeichnung laden" title="Zeichnung laden">
-    <i data-lucide="folder-open"></i>
-  </button>
-
-  <input id="loadFile" type="file" accept=".json,application/json" hidden>
-
   <button id="undoButton" class="icon-btn" aria-label="Rückgängig" title="Rückgängig (Strg+Z)" disabled>
     <i data-lucide="undo-2"></i>
   </button>
   <button id="redoButton" class="icon-btn" aria-label="Wiederherstellen" title="Wiederherstellen (Strg+Y)" disabled>
     <i data-lucide="redo-2"></i>
   </button>
-  <button id="exportSvgButton" class="icon-btn" aria-label="Als SVG exportieren" title="Als SVG exportieren">
-    <i data-lucide="file-image"></i>
-  </button>
-  <button id="exportSvgWithToolsButton" class="icon-btn" aria-label="Als SVG mit Geodreieck und Zirkel exportieren" title="SVG mit Geodreieck und Zirkel exportieren">
-    <i data-lucide="pencil-ruler"></i>
-  </button>
-
   <button id="clearButton" class="icon-btn"
           aria-label="Alles löschen" title="Alles löschen">
     <i data-lucide="trash-2"></i>
   </button>
 
   <span id="status">Mausrad: Zoom · Verschieben: Werkzeug oder mittlere Maustaste</span>
+  <div class="file-actions" aria-label="Zeichnung exportieren, speichern und laden">
+    <button id="exportSvgButton" class="icon-btn" aria-label="Als SVG exportieren" title="Als SVG exportieren">
+      <i data-lucide="file-image"></i>
+    </button>
+    <button id="exportSvgWithToolsButton" class="icon-btn" aria-label="Als SVG mit Geodreieck und Zirkel exportieren" title="SVG mit Geodreieck und Zirkel exportieren">
+      <i data-lucide="pencil-ruler"></i>
+    </button>
+    <button id="saveButton" class="icon-btn" aria-label="Zeichnung speichern" title="Zeichnung speichern">
+      <i data-lucide="save"></i>
+    </button>
+    <button id="loadButton" class="icon-btn" aria-label="Zeichnung laden" title="Zeichnung laden">
+      <i data-lucide="folder-open"></i>
+    </button>
+    <input id="loadFile" type="file" accept=".json,application/json" hidden>
+  </div>
 </div>
 
   <canvas id="canvas"></canvas>
@@ -170,6 +175,8 @@
       let drag = null;
       let pendingCoordinateOrigin = null;
       let cursorWorld = null;
+      let selectedStrokeIndex = -1;
+      let pendingStraightStart = null;
       let ruler = {
         visible: false,
         x: 180, y: 320,
@@ -245,6 +252,11 @@
       document.querySelector("#undoButton").addEventListener("click", undo);
       document.querySelector("#redoButton").addEventListener("click", redo);
       window.addEventListener("keydown", event => {
+        if (event.key === "Escape" && pendingStraightStart) {
+          pendingStraightStart = null;
+          draw();
+          return;
+        }
         if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
         const key = event.key.toLowerCase();
         if (key === "z") {
@@ -284,7 +296,7 @@
       }
       function updateCanvasCursor() {
         canvas.classList.remove("cursor-pen", "cursor-hand", "cursor-grabbing", "cursor-eraser");
-        if (["scale"].includes(drag?.kind)) {
+        if (["scale", "selectionScale"].includes(drag?.kind)) {
           canvas.style.cursor = "nwse-resize";
         } else if (["pan", "rulerMove", "rotate", "compassPin", "compassPencil", "compassRotate"].includes(drag?.kind)) {
           canvas.classList.add("cursor-grabbing");
@@ -358,8 +370,8 @@
 }
 
 
-      function drawStrokes() {
-        for (const stroke of strokes) {
+      function drawStrokes(strokeList = strokes) {
+        for (const stroke of strokeList) {
           for (const part of stroke.parts) {
             if (part.length < 1) continue;
             ctx.beginPath();
@@ -374,6 +386,17 @@
             ctx.lineCap = "round";
             ctx.lineJoin = "round";
             ctx.stroke();
+            if (stroke.type === "arrow" && part.length >= 2) {
+              const a = part[part.length - 2], b = part[part.length - 1];
+              const angle = Math.atan2(b.y - a.y, b.x - a.x);
+              const size = Math.max(10, stroke.width * 4);
+              ctx.beginPath();
+              ctx.moveTo(b.x, b.y);
+              ctx.lineTo(b.x - size * Math.cos(angle - Math.PI / 6), b.y - size * Math.sin(angle - Math.PI / 6));
+              ctx.moveTo(b.x, b.y);
+              ctx.lineTo(b.x - size * Math.cos(angle + Math.PI / 6), b.y - size * Math.sin(angle + Math.PI / 6));
+              ctx.stroke();
+            }
           }
           if (stroke.type === "coordinateSystem" && Array.isArray(stroke.labels)) {
             const color = stroke.color === "standard" || stroke.color === "#202124" || stroke.color === "#f5f5f5"
@@ -916,7 +939,7 @@ function drawRulerMagnifier() {
 }
 
 function drawCoordinateMagnifier() {
-  if (tool !== "coordinateSystem" || !cursorWorld) return;
+  if (!(["coordinateSystem", "line", "arrow"].includes(tool)) || !cursorWorld) return;
 
   const d = dpr();
   const focusScreen = worldToScreen(cursorWorld);
@@ -990,12 +1013,59 @@ function startCompassDrawing(pointerWorld) {
         setCanvasTransform();
         drawGrid();
         drawStrokes();
+        drawSelection();
+        drawStraightPreview();
         drawRuler();
         drawRulerRayPreview();
         drawCompass();
         drawCompassMagnifier();
         drawRulerMagnifier();
         drawCoordinateMagnifier();
+      }
+
+      function strokeBounds(stroke) {
+        const points = stroke.parts.flat();
+        for (const label of stroke.labels || []) points.push(label);
+        if (!points.length) return null;
+        const xs = points.map(p => p.x), ys = points.map(p => p.y);
+        return { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) };
+      }
+
+      function drawSelection() {
+        const stroke = strokes[selectedStrokeIndex];
+        if (tool !== "select" || !stroke) return;
+        const b = strokeBounds(stroke);
+        if (!b) return;
+        const pad = 8 / zoom;
+        ctx.save();
+        ctx.strokeStyle = "#367fc1";
+        ctx.fillStyle = "#fff";
+        ctx.lineWidth = 1.5 / zoom;
+        ctx.setLineDash([5 / zoom, 4 / zoom]);
+        ctx.strokeRect(b.minX - pad, b.minY - pad, b.maxX - b.minX + 2 * pad, b.maxY - b.minY + 2 * pad);
+        ctx.setLineDash([]);
+        ctx.fillRect(b.maxX + pad - 5 / zoom, b.maxY + pad - 5 / zoom, 10 / zoom, 10 / zoom);
+        ctx.strokeRect(b.maxX + pad - 5 / zoom, b.maxY + pad - 5 / zoom, 10 / zoom, 10 / zoom);
+        ctx.restore();
+      }
+
+      function drawStraightPreview() {
+        if (!pendingStraightStart || !cursorWorld || !["line", "arrow"].includes(tool)) return;
+        const stroke = { type: tool === "arrow" ? "arrow" : "line", width: Number(document.querySelector("#thickness").value), color: document.querySelector("#penColor").value, parts: [[pendingStraightStart, snapPoint(cursorWorld)]] };
+        drawStrokes([stroke]);
+      }
+
+      function hitStroke(world, stroke) {
+        const radius = 12 / zoom;
+        if (stroke.parts.some(part => part.some((p, i) => Math.hypot(p.x-world.x,p.y-world.y)<radius || (i>0 && distanceToSegment(world,part[i-1],p).distance<radius)))) return true;
+        return stroke.labels?.some(label => Math.abs(label.x-world.x)<(label.text.length*(stroke.labelSize||14)*.32+radius) && Math.abs(label.y-world.y)<radius+(stroke.labelSize||14)/2) || false;
+      }
+
+      function scaleStroke(stroke, anchor, factor) {
+        for (const part of stroke.parts) for (const p of part) { p.x = anchor.x + (p.x-anchor.x)*factor; p.y = anchor.y + (p.y-anchor.y)*factor; }
+        for (const label of stroke.labels || []) { label.x = anchor.x + (label.x-anchor.x)*factor; label.y = anchor.y + (label.y-anchor.y)*factor; }
+        stroke.width *= factor;
+        if (stroke.labelSize) stroke.labelSize *= factor;
       }
 
       function insideRuler(local) {
@@ -1125,6 +1195,23 @@ function startCompassDrawing(pointerWorld) {
           document.querySelector("#coordinateDialog").showModal();
           return;
         }
+        if (tool === "line" || tool === "arrow") {
+          const point = snapPoint(world);
+          if (!pendingStraightStart) {
+            pendingStraightStart = point;
+            pointerDown = false;
+            cursorWorld = world;
+          } else {
+            const start = pendingStraightStart;
+            pendingStraightStart = null;
+            if (Math.hypot(point.x - start.x, point.y - start.y) > 1) {
+              recordUndo();
+              strokes.push({ type: tool === "arrow" ? "arrow" : "line", width: Number(document.querySelector("#thickness").value), color: document.querySelector("#penColor").value, parts: [[start, point]] });
+            }
+          }
+          draw();
+          return;
+        }
         if (compass.visible && !compass.drawing) {
         const tipScreen = worldToScreen(compassTip());
         const gripScreen = worldToScreen(compassGrip());
@@ -1216,6 +1303,29 @@ function startCompassDrawing(pointerWorld) {
           return;
         }
 
+        if (tool === "select") {
+          const selected = strokes[selectedStrokeIndex];
+          const bounds = selected && strokeBounds(selected);
+          if (bounds) {
+            const pad = 8 / zoom;
+            const handle = { x: bounds.maxX + pad, y: bounds.maxY + pad };
+            if (Math.hypot(world.x-handle.x, world.y-handle.y) < 14/zoom) {
+              recordUndo();
+              drag = { kind: "selectionScale", stroke: selected, original: JSON.parse(JSON.stringify(selected)), anchor: { x: bounds.minX-pad, y: bounds.minY-pad }, start: world };
+              return;
+            }
+          }
+          let hit = -1;
+          for (let i = strokes.length - 1; i >= 0; i--) if (hitStroke(world, strokes[i])) { hit = i; break; }
+          selectedStrokeIndex = hit;
+          if (hit >= 0) {
+            recordUndo();
+            drag = { kind: "selectionMove", stroke: strokes[hit], last: world };
+          }
+          draw();
+          return;
+        }
+
         if (tool === "pen") {
           recordUndo();
           const nearestEdge = ruler.visible ? nearestRulerEdge(world) : null;
@@ -1243,11 +1353,21 @@ function startCompassDrawing(pointerWorld) {
         const world = screenToWorld(screen.x, screen.y);
         cursorWorld = world;
         if (!pointerDown) {
-          if (tool === "coordinateSystem") draw();
+          if (["coordinateSystem", "line", "arrow"].includes(tool)) draw();
           return;
         }
         if (drag?.kind === "rulerRay") {
           drag.line = rulerRayFromPointer(world);
+        } else if (drag?.kind === "selectionMove") {
+          const dx = world.x-drag.last.x, dy = world.y-drag.last.y;
+          for (const part of drag.stroke.parts) for (const p of part) { p.x += dx; p.y += dy; }
+          for (const label of drag.stroke.labels || []) { label.x += dx; label.y += dy; }
+          drag.last = world;
+        } else if (drag?.kind === "selectionScale") {
+          const factor = Math.max(.1, Math.min(20, Math.hypot(world.x-drag.anchor.x, world.y-drag.anchor.y) / Math.max(1, Math.hypot(drag.start.x-drag.anchor.x, drag.start.y-drag.anchor.y))));
+          const scaled = JSON.parse(JSON.stringify(drag.original));
+          scaleStroke(scaled, drag.anchor, factor);
+          Object.assign(drag.stroke, scaled);
         } else if (drag?.kind === "compassPin") {
           compass.x = world.x - drag.offsetX;
           compass.y = world.y - drag.offsetY;
@@ -1335,7 +1455,7 @@ function startCompassDrawing(pointerWorld) {
       canvas.addEventListener("pointerleave", () => {
         if (pointerDown) return;
         cursorWorld = null;
-        if (tool === "coordinateSystem") draw();
+        if (["coordinateSystem", "line", "arrow"].includes(tool)) draw();
       });
 
       function eraseAt(world) {
@@ -1440,10 +1560,12 @@ function startCompassDrawing(pointerWorld) {
 
       document.querySelectorAll("[data-tool]").forEach(button => {
         button.addEventListener("click", () => {
+          if (tool !== button.dataset.tool) pendingStraightStart = null;
           tool = button.dataset.tool;
           updateCanvasCursor();
           document.querySelectorAll("[data-tool]").forEach(b =>
             b.classList.toggle("active", b === button));
+          draw();
         });
       });
 
@@ -1516,6 +1638,7 @@ function startCompassDrawing(pointerWorld) {
         if (!strokes.length) return;
         recordUndo();
         strokes = [];
+        selectedStrokeIndex = -1;
         draw();
       });
 
@@ -1580,6 +1703,13 @@ function startCompassDrawing(pointerWorld) {
               `${index === 0 ? "M" : "L"} ${point.x} ${point.y}`
             ).join(" ");
             paths.push(`<path d="${d}" fill="none" stroke="${xml(color)}" stroke-width="${stroke.width}" stroke-linecap="round" stroke-linejoin="round"/>`);
+            if (stroke.type === "arrow" && part.length >= 2) {
+              const a = part[part.length - 2], b = part[part.length - 1];
+              const angle = Math.atan2(b.y-a.y, b.x-a.x), size = Math.max(10, stroke.width*4);
+              const left = { x: b.x-size*Math.cos(angle-Math.PI/6), y: b.y-size*Math.sin(angle-Math.PI/6) };
+              const right = { x: b.x-size*Math.cos(angle+Math.PI/6), y: b.y-size*Math.sin(angle+Math.PI/6) };
+              paths.push(`<path d="M ${left.x} ${left.y} L ${b.x} ${b.y} L ${right.x} ${right.y}" fill="none" stroke="${xml(color)}" stroke-width="${stroke.width}" stroke-linecap="round" stroke-linejoin="round"/>`);
+            }
           }
           if (stroke.type === "coordinateSystem" && Array.isArray(stroke.labels)) {
             const labelSize = stroke.labelSize || 14;
@@ -1862,6 +1992,7 @@ document.querySelector("#loadFile").addEventListener("change", async event => {
 
     recordUndo();
     strokes = data.strokes;
+    selectedStrokeIndex = -1;
     ruler = data.ruler;
     if (data.compass) {
       compass = {

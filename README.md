@@ -12,6 +12,8 @@ Lade `index.html` und `style.css` gemeinsam herunter und öffne `index.html` in 
 - Stelle über **Strich** die Strichstärke ein. Die Farbfelder wählen die Stiftfarbe; **Standard** ist im hellen Design schwarz und im dunklen Design weiß.
 - Mit dem **Radierer** löschst du gezeichnete Linien. Über **Radieren** wechselst du zwischen dem Löschen ganzer Linien und dem Löschen einzelner Bereiche.
 - Mit dem Mausrad zoomst du an der Zeigerposition. Zum Verschieben wählst du das **Hand-Werkzeug** oder hältst die mittlere Maustaste gedrückt.
+- Mit **Gerade Linie** oder **Pfeil** setzt du den Startpunkt per Klick und den Endpunkt per zweitem Klick. Dazwischen zeigt eine Vorschau mit Lupen-Zielhilfe die Strecke; nahe am Geodreieck rastet der Endpunkt an einer Kante ein. `Esc` verwirft den gesetzten Startpunkt.
+- Mit **Objekt auswählen** markierst du eine gezeichnete Linie, einen Pfeil oder ein Koordinatensystem. Ziehe das Objekt zum Verschieben oder den Eckgriff zum proportionalen Skalieren.
 - **Rückgängig** und **Wiederherstellen** stehen über die Toolbar sowie mit `Strg+Z`, `Strg+Y` und `Strg+Umschalt+Z` zur Verfügung. Der Verlauf umfasst bis zu 100 Schritte.
 
 ### Koordinatensystem

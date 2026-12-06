@@ -52,6 +52,14 @@
       opacity: .75;
       font-size: 12px;
     }
+    .file-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      margin-left: 3px;
+      padding-left: 10px;
+      border-left: 1px solid var(--border);
+    }
     #canvas {
       display: block;
       width: 100vw;
