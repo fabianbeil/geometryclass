@@ -116,6 +116,37 @@
   gap: 5px;
 }
 
+.color-dropdown { position: relative; display: inline-flex; }
+.shade-menu {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 8px);
+  left: 50%;
+  display: none;
+  gap: 6px;
+  padding: 8px;
+  transform: translateX(-50%);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--toolbar);
+  box-shadow: 0 5px 16px #0003;
+}
+.color-dropdown.open .shade-menu { display: flex; }
+.shade-option {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  padding: 0;
+  border: 2px solid var(--toolbar);
+  border-radius: 50%;
+  background: var(--shade-color);
+  outline: 1px solid var(--border);
+}
+.shade-option:hover, .shade-option.selected {
+  outline: 2px solid #367fc1;
+  outline-offset: 2px;
+}
+
 .color-swatch {
   width: 23px;
   height: 23px;

@@ -20,6 +20,9 @@
           aria-label="Stift" title="Stift">
     <i data-lucide="pencil"></i>
   </button>
+  <button data-tool="marker" class="icon-btn" aria-label="Textmarker" title="Textmarker">
+    <i data-lucide="highlighter"></i>
+  </button>
 
   <label title="Strichstärke">Strich
     <select id="thickness">
@@ -33,18 +36,24 @@
   <div class="swatches" role="group" aria-label="Stiftfarbe">
     <button type="button" class="color-swatch standard active"
             data-color="standard" aria-label="Standardfarbe" title="Standardfarbe"></button>
-    <button type="button" class="color-swatch"
-            data-color="#e53935" aria-label="Rot" title="Rot"></button>
-    <button type="button" class="color-swatch"
-            data-color="#fb8c00" aria-label="Orange" title="Orange"></button>
-    <button type="button" class="color-swatch"
-            data-color="#fdd835" aria-label="Gelb" title="Gelb"></button>
-    <button type="button" class="color-swatch"
-            data-color="#43a047" aria-label="Grün" title="Grün"></button>
-    <button type="button" class="color-swatch"
-            data-color="#1e88e5" aria-label="Blau" title="Blau"></button>
-    <button type="button" class="color-swatch"
-            data-color="#8e24aa" aria-label="Lila" title="Lila"></button>
+    <div class="color-dropdown">
+      <button type="button" class="color-swatch" data-base="#e53935" data-name="Rot" data-color="#e53935" aria-label="Rot: Schattierungen anzeigen" title="Rot: Schattierungen"></button>
+    </div>
+    <div class="color-dropdown">
+      <button type="button" class="color-swatch" data-base="#fb8c00" data-name="Orange" data-color="#fb8c00" aria-label="Orange: Schattierungen anzeigen" title="Orange: Schattierungen"></button>
+    </div>
+    <div class="color-dropdown">
+      <button type="button" class="color-swatch" data-base="#fdd835" data-name="Gelb" data-color="#fdd835" aria-label="Gelb: Schattierungen anzeigen" title="Gelb: Schattierungen"></button>
+    </div>
+    <div class="color-dropdown">
+      <button type="button" class="color-swatch" data-base="#43a047" data-name="Grün" data-color="#43a047" aria-label="Grün: Schattierungen anzeigen" title="Grün: Schattierungen"></button>
+    </div>
+    <div class="color-dropdown">
+      <button type="button" class="color-swatch" data-base="#1e88e5" data-name="Blau" data-color="#1e88e5" aria-label="Blau: Schattierungen anzeigen" title="Blau: Schattierungen"></button>
+    </div>
+    <div class="color-dropdown">
+      <button type="button" class="color-swatch" data-base="#8e24aa" data-name="Lila" data-color="#8e24aa" aria-label="Lila: Schattierungen anzeigen" title="Lila: Schattierungen"></button>
+    </div>
   </div>
 
   <select id="penColor" hidden>
@@ -164,6 +173,7 @@
       const ctx = canvas.getContext("2d");
       const body = document.body;
       const grid = 30; // Ein Kästchen in Weltkoordinaten
+      const compassMinRadius = grid / 2;
       const cm = 2 * grid; // 1 cm entspricht immer zwei Kästchen
 
       let zoom = 1.05;
@@ -177,6 +187,8 @@
       let cursorWorld = null;
       let selectedStrokeIndex = -1;
       let pendingStraightStart = null;
+      const markerLayers = new Map();
+      const markerOpacity = 0.32;
       let ruler = {
         visible: false,
         x: 180, y: 320,
@@ -301,7 +313,7 @@
         } else if (["pan", "rulerMove", "rotate", "compassPin", "compassPencil", "compassRotate"].includes(drag?.kind)) {
           canvas.classList.add("cursor-grabbing");
           canvas.style.cursor = "";
-        } else if (["draw", "rulerRay", "compassDraw"].includes(drag?.kind) || tool === "pen") {
+        } else if (["draw", "rulerRay", "compassDraw"].includes(drag?.kind) || ["pen", "marker"].includes(tool)) {
           canvas.classList.add("cursor-pen");
           canvas.style.cursor = "";
         } else if (drag?.kind === "erase" || tool === "eraser") {
@@ -370,8 +382,58 @@
 }
 
 
+      function resolvedStrokeColor(stroke) {
+        const standard = stroke.color === "standard" || stroke.color === "#202124" || stroke.color === "#f5f5f5";
+        if (stroke.type === "marker" && standard) return "#ffeb3b";
+        return standard ? (body.classList.contains("dark") ? "#ffffff" : "#000000") : stroke.color;
+      }
+
       function drawStrokes(strokeList = strokes) {
+        const markerGroups = new Map();
         for (const stroke of strokeList) {
+          if (stroke.type !== "marker") continue;
+          const color = resolvedStrokeColor(stroke);
+          if (!markerGroups.has(color)) markerGroups.set(color, []);
+          markerGroups.get(color).push(stroke);
+        }
+
+        const transform = ctx.getTransform();
+        for (const [color, group] of markerGroups) {
+          let layer = markerLayers.get(color);
+          if (!layer) {
+            layer = document.createElement("canvas");
+            markerLayers.set(color, layer);
+          }
+          if (layer.width !== canvas.width || layer.height !== canvas.height) {
+            layer.width = canvas.width;
+            layer.height = canvas.height;
+          }
+          const layerCtx = layer.getContext("2d");
+          layerCtx.setTransform(1, 0, 0, 1, 0, 0);
+          layerCtx.clearRect(0, 0, layer.width, layer.height);
+          layerCtx.setTransform(transform);
+          layerCtx.strokeStyle = color;
+          layerCtx.lineCap = "round";
+          layerCtx.lineJoin = "round";
+          for (const stroke of group) {
+            layerCtx.lineWidth = stroke.width;
+            for (const part of stroke.parts) {
+              if (!part.length) continue;
+              layerCtx.beginPath();
+              layerCtx.moveTo(part[0].x, part[0].y);
+              for (let i = 1; i < part.length; i++) layerCtx.lineTo(part[i].x, part[i].y);
+              layerCtx.stroke();
+            }
+          }
+          ctx.save();
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.globalAlpha = markerOpacity;
+          ctx.drawImage(layer, 0, 0);
+          ctx.restore();
+        }
+
+        for (const stroke of strokeList) {
+          if (stroke.type === "marker") continue;
           for (const part of stroke.parts) {
             if (part.length < 1) continue;
             ctx.beginPath();
@@ -379,9 +441,7 @@
             for (let i = 1; i < part.length; i++) {
               ctx.lineTo(part[i].x, part[i].y);
             }
-            const isStandard = stroke.color === "standard" ||  stroke.color === "#202124" ||  stroke.color === "#f5f5f5";
-
-            ctx.strokeStyle = isStandard ? (body.classList.contains("dark") ? "#ffffff" : "#000000"): stroke.color;
+            ctx.strokeStyle = resolvedStrokeColor(stroke);
             ctx.lineWidth = stroke.width;
             ctx.lineCap = "round";
             ctx.lineJoin = "round";
@@ -399,9 +459,7 @@
             }
           }
           if (stroke.type === "coordinateSystem" && Array.isArray(stroke.labels)) {
-            const color = stroke.color === "standard" || stroke.color === "#202124" || stroke.color === "#f5f5f5"
-              ? (body.classList.contains("dark") ? "#ffffff" : "#000000")
-              : stroke.color;
+            const color = resolvedStrokeColor(stroke);
             ctx.fillStyle = color;
             ctx.font = `${stroke.labelSize || 14}px sans-serif`;
             ctx.textAlign = "center";
@@ -671,12 +729,9 @@ function drawRuler() {
   drawSlantedDegreeScale("left");
   drawSlantedDegreeScale("right");
 
-  // Drehgriff über der Spitze und Skaliergriff am rechten Eck.
+  // Skaliergriffe an beiden Enden der Zeichenkante.
   const handleRadius = 8 / zoom;
-  for (const p of [
-    { x: ruler.w, y: 0 },
-    { x: mid, y: -ruler.h - 30 }
-  ]) {
+  for (const p of [{ x: 0, y: 0 }, { x: ruler.w, y: 0 }]) {
     ctx.beginPath();
     ctx.arc(p.x, p.y, handleRadius, 0, Math.PI * 2);
     ctx.fillStyle = dark ? "#d8e8ff" : "#fff";
@@ -685,6 +740,27 @@ function drawRuler() {
     ctx.lineWidth = 2 / zoom;
     ctx.stroke();
   }
+
+  // Drehgriff direkt unterhalb des Drehpunkts in der Mitte der Zeichenkante.
+  const rotateHandle = { x: mid, y: 30 };
+  ctx.beginPath();
+  ctx.arc(rotateHandle.x, rotateHandle.y, 10 / zoom, 0, Math.PI * 2);
+  ctx.fillStyle = dark ? "#d8e8ff" : "#fff";
+  ctx.fill();
+  ctx.strokeStyle = "#367fc1";
+  ctx.lineWidth = 2 / zoom;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(rotateHandle.x, rotateHandle.y, 4 / zoom, -Math.PI * 0.8, Math.PI * 0.65);
+  ctx.strokeStyle = "#367fc1";
+  ctx.lineWidth = 1.5 / zoom;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(rotateHandle.x + 3 / zoom, rotateHandle.y - 4 / zoom);
+  ctx.lineTo(rotateHandle.x + 5 / zoom, rotateHandle.y - 1 / zoom);
+  ctx.lineTo(rotateHandle.x + 1 / zoom, rotateHandle.y - 1 / zoom);
+  ctx.fillStyle = "#367fc1";
+  ctx.fill();
 
   ctx.textAlign = "left";
   ctx.textBaseline = "alphabetic";
@@ -1256,7 +1332,7 @@ function startCompassDrawing(pointerWorld) {
         }
       }
 
-        if (tool !== "eraser" && ruler.visible && rulerProtractorHit(world)) {
+        if (!["eraser", "marker"].includes(tool) && ruler.visible && rulerProtractorHit(world)) {
           recordUndo();
           drag = { kind: "rulerRay", line: rulerRayFromPointer(world) };
           draw();
@@ -1268,17 +1344,22 @@ function startCompassDrawing(pointerWorld) {
         }
 
         if (ruler.visible) {
-          const scale = localToScreen(ruler.w, 0);
-          const rotate = localToScreen(ruler.w / 2, -ruler.h - 30);
+          const scaleHandles = [
+            { point: localToScreen(ruler.w, 0), side: 1 },
+            { point: localToScreen(0, 0), side: -1 }
+          ];
+          const rotate = localToScreen(ruler.w / 2, 30);
           const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-          if (dist(screen, scale) < 18) {
+          const scaleHandle = scaleHandles.find(handle => dist(screen, handle.point) < 18);
+          if (scaleHandle) {
             recordUndo();
             drag = {
               kind: "scale",
               pivot: localToWorld(ruler.w / 2, 0),
               startW: ruler.w,
               startH: ruler.h,
-              angle: ruler.angle
+              angle: ruler.angle,
+              side: scaleHandle.side
             };
             return;
           }
@@ -1286,7 +1367,7 @@ function startCompassDrawing(pointerWorld) {
             recordUndo();
             drag = { kind: "rotate" }; return;
           }
-          const rulerEdgeHit = tool === "pen" ? nearestRulerEdge(world) : null;
+          const rulerEdgeHit = ["pen", "marker"].includes(tool) ? nearestRulerEdge(world) : null;
           const drawingOnRulerEdge = rulerEdgeHit && rulerEdgeHit.distance * zoom < 20;
           if (!drawingOnRulerEdge && insideRuler(worldToLocal(world))) {
             recordUndo();
@@ -1326,7 +1407,7 @@ function startCompassDrawing(pointerWorld) {
           return;
         }
 
-        if (tool === "pen") {
+        if (tool === "pen" || tool === "marker") {
           recordUndo();
           const nearestEdge = ruler.visible ? nearestRulerEdge(world) : null;
           const rulerEdge = nearestEdge && nearestEdge.distance * zoom < 20
@@ -1334,7 +1415,8 @@ function startCompassDrawing(pointerWorld) {
             : null;
           const first = rulerEdge === null ? world : nearestEdge.point;
           activeStroke = {
-            width: Number(document.querySelector("#thickness").value),
+            type: tool === "marker" ? "marker" : "pen",
+            width: tool === "marker" ? 24 : Number(document.querySelector("#thickness").value),
             color: document.querySelector("#penColor").value,
             parts: [[first]]
           };
@@ -1374,7 +1456,7 @@ function startCompassDrawing(pointerWorld) {
         } else if (drag?.kind === "compassPencil") {
           const dx = world.x - compass.x;
           const dy = world.y - compass.y;
-          compass.radius = Math.max(35, Math.hypot(dx, dy));
+          compass.radius = Math.max(compassMinRadius, Math.hypot(dx, dy));
           compass.angle = Math.atan2(dy, dx);
         } else if (drag?.kind === "compassDraw") {
           const pointerAngle = Math.atan2(world.y - compass.y, world.x - compass.x);
@@ -1414,9 +1496,9 @@ function startCompassDrawing(pointerWorld) {
         // Weltposition des Nullpunkts vor der Drehung festhalten.
         const fixedZero = localToWorld(zero.x, zero.y);
 
-        // Der Drehgriff liegt senkrecht oberhalb des Nullpunkts.
+        // Der Drehgriff liegt senkrecht unterhalb des Drehpunkts.
         ruler.angle =
-            Math.atan2(world.y - fixedZero.y, world.x - fixedZero.x) + Math.PI / 2;
+            Math.atan2(world.y - fixedZero.y, world.x - fixedZero.x) - Math.PI / 2;
 
         // Geodreieck so verschieben, dass der Nullpunkt fest bleibt.
         const c = Math.cos(ruler.angle);
@@ -1428,7 +1510,7 @@ function startCompassDrawing(pointerWorld) {
           const dx = world.x - drag.pivot.x;
           const dy = world.y - drag.pivot.y;
           const localX = dx * Math.cos(drag.angle) + dy * Math.sin(drag.angle);
-          const newW = Math.max(240, localX * 2);
+          const newW = Math.max(240, localX * 2 * drag.side);
           const scaleFactor = newW / drag.startW;
           ruler.h = drag.startH * scaleFactor;
           ruler.w = newW;
@@ -1601,15 +1683,120 @@ function startCompassDrawing(pointerWorld) {
         draw();
       });
 
-      document.querySelectorAll(".color-swatch").forEach(button => {
-  button.addEventListener("click", () => {
-    document.querySelector("#penColor").value = button.dataset.color;
+      function hexToHsl(hex) {
+        const values = hex.match(/[\da-f]{2}/gi).map(value => parseInt(value, 16) / 255);
+        const [r, g, b] = values;
+        const max = Math.max(r, g, b), min = Math.min(r, g, b);
+        const delta = max - min;
+        const lightness = (max + min) / 2;
+        let hue = 0, saturation = 0;
+        if (delta) {
+          saturation = delta / (1 - Math.abs(2 * lightness - 1));
+          if (max === r) hue = ((g - b) / delta) % 6;
+          else if (max === g) hue = (b - r) / delta + 2;
+          else hue = (r - g) / delta + 4;
+          hue *= 60;
+          if (hue < 0) hue += 360;
+        }
+        return { hue, saturation, lightness };
+      }
 
-    document.querySelectorAll(".color-swatch").forEach(swatch => {
-      swatch.classList.toggle("active", swatch === button);
-    });
-  });
-});
+      function hslToHex(hue, saturation, lightness) {
+        const chroma = (1 - Math.abs(2 * lightness - 1)) * saturation;
+        const x = chroma * (1 - Math.abs((hue / 60) % 2 - 1));
+        const m = lightness - chroma / 2;
+        const rgb = hue < 60 ? [chroma, x, 0] : hue < 120 ? [x, chroma, 0] :
+          hue < 180 ? [0, chroma, x] : hue < 240 ? [0, x, chroma] :
+          hue < 300 ? [x, 0, chroma] : [chroma, 0, x];
+        return `#${rgb.map(value => Math.round((value + m) * 255).toString(16).padStart(2, "0")).join("")}`;
+      }
+
+      const colorSelect = document.querySelector("#penColor");
+      const swatchButtons = [...document.querySelectorAll(".color-swatch")];
+      function selectColor(color, baseButton = null, shadeButton = null) {
+        let option = [...colorSelect.options].find(item => item.value === color);
+        if (!option) {
+          option = document.createElement("option");
+          option.value = color;
+          option.textContent = color;
+          colorSelect.append(option);
+        }
+        colorSelect.value = color;
+        document.querySelectorAll(".color-dropdown.open").forEach(dropdown => {
+          dropdown.classList.remove("open");
+          dropdown.querySelector(".color-swatch").setAttribute("aria-expanded", "false");
+        });
+        swatchButtons.forEach(button => button.classList.toggle("active", button === baseButton));
+        document.querySelectorAll(".shade-option").forEach(button => {
+          button.classList.toggle("selected", button === shadeButton);
+          button.setAttribute("aria-pressed", button === shadeButton ? "true" : "false");
+        });
+      }
+
+      document.querySelectorAll(".color-dropdown").forEach(dropdown => {
+        const baseButton = dropdown.querySelector(".color-swatch");
+        const { hue, saturation, lightness } = hexToHsl(baseButton.dataset.base);
+        const levels = [Math.max(0.14, lightness * 0.55), lightness * 0.76, lightness,
+          lightness + (1 - lightness) * 0.3, lightness + (1 - lightness) * 0.56];
+        const menu = document.createElement("div");
+        menu.className = "shade-menu";
+        menu.setAttribute("role", "group");
+        menu.setAttribute("aria-label", `${baseButton.dataset.name}, fünf Helligkeitsstufen`);
+        levels.forEach((level, index) => {
+          const color = hslToHex(hue, saturation, level);
+          const option = document.createElement("button");
+          option.type = "button";
+          option.className = "shade-option";
+          option.style.setProperty("--shade-color", color);
+          option.dataset.color = color;
+          option.setAttribute("aria-label", `${baseButton.dataset.name}, Helligkeitsstufe ${index + 1}`);
+          option.setAttribute("aria-pressed", "false");
+          option.title = `${baseButton.dataset.name} ${index + 1}: ${color}`;
+          let selectOption = [...colorSelect.options].find(item => item.value === color);
+          if (!selectOption) {
+            selectOption = document.createElement("option");
+            selectOption.value = color;
+            selectOption.textContent = `${baseButton.dataset.name} ${index + 1}`;
+            colorSelect.append(selectOption);
+          }
+          option.addEventListener("click", () => {
+            selectColor(color, baseButton, option);
+            dropdown.classList.remove("open");
+            baseButton.setAttribute("aria-expanded", "false");
+          });
+          menu.append(option);
+        });
+        dropdown.append(menu);
+        baseButton.setAttribute("aria-haspopup", "true");
+        baseButton.setAttribute("aria-expanded", "false");
+        baseButton.addEventListener("click", () => {
+          const shouldOpen = !dropdown.classList.contains("open");
+          document.querySelectorAll(".color-dropdown.open").forEach(openDropdown => {
+            openDropdown.classList.remove("open");
+            openDropdown.querySelector(".color-swatch").setAttribute("aria-expanded", "false");
+          });
+          dropdown.classList.toggle("open", shouldOpen);
+          baseButton.setAttribute("aria-expanded", String(shouldOpen));
+        });
+      });
+
+      document.querySelector(".color-swatch.standard").addEventListener("click", event => {
+        selectColor("standard", event.currentTarget);
+      });
+      document.addEventListener("pointerdown", event => {
+        if (event.target.closest(".swatches")) return;
+        document.querySelectorAll(".color-dropdown.open").forEach(dropdown => {
+          dropdown.classList.remove("open");
+          dropdown.querySelector(".color-swatch").setAttribute("aria-expanded", "false");
+        });
+      });
+      document.addEventListener("keydown", event => {
+        if (event.key !== "Escape") return;
+        document.querySelectorAll(".color-dropdown.open").forEach(dropdown => {
+          dropdown.classList.remove("open");
+          dropdown.querySelector(".color-swatch").setAttribute("aria-expanded", "false");
+        });
+      });
 
 
       document.querySelector("#rulerButton").addEventListener("click", () => {
@@ -1693,15 +1880,22 @@ function startCompassDrawing(pointerWorld) {
         }
 
         const paths = [];
+        const markerGroups = new Map();
         for (const stroke of strokes) {
-          const color = stroke.color === "standard" || stroke.color === "#202124" || stroke.color === "#f5f5f5"
-            ? (dark ? "#ffffff" : "#000000")
-            : stroke.color;
+          const standard = stroke.color === "standard" || stroke.color === "#202124" || stroke.color === "#f5f5f5";
+          const color = stroke.type === "marker" && standard
+            ? "#ffeb3b"
+            : standard ? (dark ? "#ffffff" : "#000000") : stroke.color;
           for (const part of stroke.parts) {
             if (!part.length) continue;
             const d = part.map((point, index) =>
               `${index === 0 ? "M" : "L"} ${point.x} ${point.y}`
             ).join(" ");
+            if (stroke.type === "marker") {
+              if (!markerGroups.has(color)) markerGroups.set(color, []);
+              markerGroups.get(color).push(`<path d="${d}" stroke-width="${stroke.width}"/>`);
+              continue;
+            }
             paths.push(`<path d="${d}" fill="none" stroke="${xml(color)}" stroke-width="${stroke.width}" stroke-linecap="round" stroke-linejoin="round"/>`);
             if (stroke.type === "arrow" && part.length >= 2) {
               const a = part[part.length - 2], b = part[part.length - 1];
@@ -1717,6 +1911,16 @@ function startCompassDrawing(pointerWorld) {
               paths.push(`<text x="${label.x}" y="${label.y}" fill="${xml(color)}" font-family="sans-serif" font-size="${labelSize}" text-anchor="middle" dominant-baseline="middle">${xml(label.text)}</text>`);
             }
           }
+        }
+
+        const markerMarkup = [];
+        let markerIndex = 0;
+        for (const [color, markerPaths] of markerGroups) {
+          const maskId = `marker-mask-${markerIndex++}`;
+          const viewportMask = `<mask id="${maskId}" maskUnits="userSpaceOnUse" x="${left}" y="${top}" width="${right-left}" height="${bottom-top}">` +
+            `<rect x="${left}" y="${top}" width="${right-left}" height="${bottom-top}" fill="black"/>` +
+            `<g fill="none" stroke="white" stroke-linecap="round" stroke-linejoin="round">${markerPaths.join("")}</g></mask>`;
+          markerMarkup.push(`<defs>${viewportMask}</defs><rect x="${left}" y="${top}" width="${right-left}" height="${bottom-top}" fill="${xml(color)}" opacity="${markerOpacity}" mask="url(#${maskId})"/>`);
         }
 
         let toolMarkup = "";
@@ -1829,6 +2033,7 @@ function startCompassDrawing(pointerWorld) {
           `<rect width="100%" height="100%" fill="${background}"/>` +
           `<g transform="translate(${panX} ${panY}) scale(${zoom})">` +
           `<g fill="none" stroke="${gridColor}" stroke-width="${2 / zoom}">${gridLines.join("")}</g>` +
+          markerMarkup.join("") +
           paths.join("") +
           toolMarkup +
           `</g></svg>`;
@@ -1998,6 +2203,7 @@ document.querySelector("#loadFile").addEventListener("change", async event => {
       compass = {
         ...compass,
         ...data.compass,
+        radius: Math.max(compassMinRadius, data.compass.radius),
         drawing: false,
         draggingTip: false
       };

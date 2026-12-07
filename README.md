@@ -9,7 +9,8 @@ Lade `index.html` und `style.css` gemeinsam herunter und öffne `index.html` in 
 ### Zeichnen und Ansicht
 
 - Wähle den **Stift** und ziehe mit gedrückter Maustaste über die Zeichenfläche.
-- Stelle über **Strich** die Strichstärke ein. Die Farbfelder wählen die Stiftfarbe; **Standard** ist im hellen Design schwarz und im dunklen Design weiß.
+- Der **Textmarker** zeichnet einen breiten, transparenten Strich. Überlappungen derselben Markierungsfarbe bleiben gleich hell und werden nicht dunkler. Die Standardfarbe des Textmarkers ist Gelb; die Farbfelder wählen eine andere Farbe.
+- Stelle über **Strich** die Strichstärke ein. Jede Grundfarbe öffnet fünf Helligkeitsstufen; **Standard** ist im hellen Design schwarz und im dunklen Design weiß.
 - Mit dem **Radierer** löschst du gezeichnete Linien. Über **Radieren** wechselst du zwischen dem Löschen ganzer Linien und dem Löschen einzelner Bereiche.
 - Mit dem Mausrad zoomst du an der Zeigerposition. Zum Verschieben wählst du das **Hand-Werkzeug** oder hältst die mittlere Maustaste gedrückt.
 - Mit **Gerade Linie** oder **Pfeil** setzt du den Startpunkt per Klick und den Endpunkt per zweitem Klick. Dazwischen zeigt eine Vorschau mit Lupen-Zielhilfe die Strecke; nahe am Geodreieck rastet der Endpunkt an einer Kante ein. `Esc` verwirft den gesetzten Startpunkt.
@@ -25,7 +26,7 @@ Lade `index.html` und `style.css` gemeinsam herunter und öffne `index.html` in 
 
 ### Geodreieck
 
-Klicke auf die Geodreieck-Schaltfläche, um das Werkzeug ein- oder auszublenden. Ziehe es innerhalb der Fläche an eine andere Stelle. Am rechten Eck lässt es sich skalieren; der Griff über der Spitze dreht es.
+Klicke auf die Geodreieck-Schaltfläche, um das Werkzeug ein- oder auszublenden. Ziehe es innerhalb der Fläche an eine andere Stelle. An beiden Enden der Zeichenkante lässt es sich skalieren; der Drehgriff sitzt nahe der Mitte unterhalb der Kante.
 
 Beginne einen Strich nahe einer Kante, um ihn an dieser Kante entlangzuführen. Solange die Maustaste gedrückt ist, bleibt der Strich an der gewählten Kante.
 
@@ -37,6 +38,7 @@ Klicke auf die Zirkel-Schaltfläche, um den Zirkel ein- oder auszublenden.
 
 - Ziehe die **Einstichspitze**, um den Zirkel zu versetzen.
 - Ziehe die **Mine**, um Öffnung und Richtung einzustellen.
+- Die Zirkelöffnung lässt sich bis auf etwa ein halbes Kästchen verkleinern.
 - Ziehe den violetten **Drehknopf am Arm**, um den Zirkel zu drehen, ohne zu zeichnen. Ein einfacher Klick dreht ihn um 15°.
 - Ziehe den **Zeichengriff am Gelenk** mit gedrückter Maustaste, um einen Kreisbogen zu zeichnen. Der Bogen folgt der Mausbewegung; Einstichpunkt und Radius bleiben dabei unverändert.
 
